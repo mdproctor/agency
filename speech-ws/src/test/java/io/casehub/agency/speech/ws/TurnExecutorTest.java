@@ -1,10 +1,10 @@
 package io.casehub.agency.speech.ws;
 
+import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.agency.speech.GestureEntry;
 import io.casehub.agency.speech.MoodEntry;
 import io.casehub.agency.speech.PerformanceVocabulary;
 import io.casehub.agency.speech.ws.protocol.Cue;
-import io.casehub.agency.core.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.connectors.voice.model.SynthesisResult;
 import io.casehub.connectors.voice.spi.TextToSpeech;
 import org.junit.jupiter.api.AfterEach;
@@ -15,8 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -27,16 +29,21 @@ class TurnExecutorTest {
     private TextToSpeech ttsService;
     private List<String> sentText;
     private List<byte[]> sentBinary;
-    private FloorState floorState;
+    private FloorState   floorState;
     private TurnExecutor executor;
 
     private static final PerformanceVocabulary EMPTY_VOCAB = new PerformanceVocabulary() {
-        public Set<String> gestureTags() { return Set.of(); }
-        public boolean isValidGesture(String tag) { return false; }
-        public List<GestureEntry> gesturePromptEntries() { return List.of(); }
-        public Set<String> allClipNames() { return Set.of(); }
-        public List<MoodEntry> moods() { return List.of(); }
-        public boolean isValidMood(String mood) { return false; }
+        public Set<String> gestureTags()                 {return Set.of();}
+
+        public boolean isValidGesture(String tag)        {return false;}
+
+        public List<GestureEntry> gesturePromptEntries() {return List.of();}
+
+        public Set<String> allClipNames()                {return Set.of();}
+
+        public List<MoodEntry> moods()                   {return List.of();}
+
+        public boolean isValidMood(String mood)          {return false;}
     };
 
     @BeforeEach
@@ -44,7 +51,7 @@ class TurnExecutorTest {
         ttsService = mock(TextToSpeech.class);
         when(ttsService.synthesise(any(), any())).thenReturn(
                 new SynthesisResult(new byte[]{1, 2, 3}, "wav", List.of()));
-        sentText = new ArrayList<>();
+        sentText   = new ArrayList<>();
         sentBinary = new ArrayList<>();
         floorState = new FloorState();
 
@@ -62,6 +69,19 @@ class TurnExecutorTest {
                 CompiledSpeechPipeline.EMPTY);
     }
 
+    private CountDownLatch turnCompleteLatch;
+
+    private java.util.function.Consumer<String> latchingTextSink() {
+        turnCompleteLatch = new CountDownLatch(1);
+        return json -> {
+            sentText.add(json);
+            if (json.contains("\"type\":\"turnComplete\"")) {
+                turnCompleteLatch.countDown();
+            }
+        };
+    }
+
+
     @AfterEach
     void tearDown() {
         executor.close();
@@ -72,9 +92,9 @@ class TurnExecutorTest {
         executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
 
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"segment\""));
+                                                assertThat(json).contains("\"type\":\"segment\""));
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"turnComplete\""));
+                                                assertThat(json).contains("\"type\":\"turnComplete\""));
         assertThat(sentBinary).isNotEmpty();
         assertThat(sentBinary.get(0)[1]).as("non-streaming isFinal").isEqualTo((byte) 1);
     }
@@ -85,8 +105,8 @@ class TurnExecutorTest {
         executor.executeUserTurnBlocking(new UserTurn("second", null, null, null));
 
         var turnCompletes = sentText.stream()
-                .filter(json -> json.contains("\"type\":\"turnComplete\""))
-                .toList();
+                                    .filter(json -> json.contains("\"type\":\"turnComplete\""))
+                                    .toList();
         assertThat(turnCompletes).hasSize(2);
         assertThat(turnCompletes.get(0)).contains("\"turnSeq\":1");
         assertThat(turnCompletes.get(1)).contains("\"turnSeq\":2");
@@ -136,8 +156,8 @@ class TurnExecutorTest {
         executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
 
         var segments = sentText.stream()
-                .filter(json -> json.contains("\"type\":\"segment\""))
-                .toList();
+                               .filter(json -> json.contains("\"type\":\"segment\""))
+                               .toList();
         assertThat(segments).hasSize(2);
         assertThat(sentBinary).hasSize(2);
     }
@@ -189,7 +209,7 @@ class TurnExecutorTest {
     void turnCompleteAlwaysSentEvenOnLlmError() {
         executor = new TurnExecutor(
                 new DefaultPromptAssembler(null),
-                prompt -> { throw new RuntimeException("LLM down"); },
+                prompt -> {throw new RuntimeException("LLM down");},
                 null,
                 ttsService,
                 Map.of(),
@@ -203,9 +223,9 @@ class TurnExecutorTest {
         executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
 
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"turnComplete\""));
+                                                assertThat(json).contains("\"type\":\"turnComplete\""));
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"error\""));
+                                                assertThat(json).contains("\"type\":\"error\""));
     }
 
     @Test
@@ -216,10 +236,10 @@ class TurnExecutorTest {
             return "Good sentence. Bad sentence.";
         };
 
-        var failTts = mock(TextToSpeech.class);
+        var failTts   = mock(TextToSpeech.class);
         var callCount = new AtomicInteger(0);
         when(failTts.synthesise(any(), any())).thenAnswer(inv -> {
-            if (callCount.getAndIncrement() == 1) throw new RuntimeException("TTS failed");
+            if (callCount.getAndIncrement() == 1) {throw new RuntimeException("TTS failed");}
             return new SynthesisResult(new byte[]{1}, "wav", List.of());
         });
 
@@ -232,15 +252,15 @@ class TurnExecutorTest {
         executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
 
         var segments = sentText.stream()
-                .filter(json -> json.contains("\"type\":\"segment\""))
-                .toList();
+                               .filter(json -> json.contains("\"type\":\"segment\""))
+                               .toList();
         assertThat(segments).hasSize(2);
         assertThat(segments).anySatisfy(s -> assertThat(s).contains("\"hasAudio\":true"));
         assertThat(segments).anySatisfy(s -> assertThat(s).contains("\"hasAudio\":false"));
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"error\""));
+                                                assertThat(json).contains("\"type\":\"error\""));
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"turnComplete\""));
+                                                assertThat(json).contains("\"type\":\"turnComplete\""));
     }
 
     @Test
@@ -255,9 +275,9 @@ class TurnExecutorTest {
         executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
 
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"error\""));
+                                                assertThat(json).contains("\"type\":\"error\""));
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"turnComplete\""));
+                                                assertThat(json).contains("\"type\":\"turnComplete\""));
     }
 
     @Test
@@ -268,7 +288,7 @@ class TurnExecutorTest {
         Thread.sleep(300);
 
         assertThat(sentText).noneSatisfy(json ->
-                assertThat(json).contains("hello proactive"));
+                                                 assertThat(json).contains("hello proactive"));
     }
 
     @Test
@@ -280,7 +300,7 @@ class TurnExecutorTest {
         Thread.sleep(300);
 
         assertThat(sentText).noneSatisfy(json ->
-                assertThat(json).contains("stale content"));
+                                                 assertThat(json).contains("stale content"));
     }
 
     @Test
@@ -290,9 +310,9 @@ class TurnExecutorTest {
         Thread.sleep(300);
 
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"turnComplete\""));
+                                                assertThat(json).contains("\"type\":\"turnComplete\""));
         assertThat(sentText).anySatisfy(json ->
-                assertThat(json).contains("\"type\":\"segment\""));
+                                                assertThat(json).contains("\"type\":\"segment\""));
     }
 
     @Test
@@ -350,6 +370,119 @@ class TurnExecutorTest {
     }
 
     @Test
+    void cancelMidStreamingCancelsTtsFuturesAndSetsCancelledFlag() throws Exception {
+        var llmStarted = new CountDownLatch(1);
+        var cancelDone = new CountDownLatch(1);
+
+        SpeechSession.StreamingResponseGenerator streamGen = (prompt, onSentence) -> {
+            llmStarted.countDown();
+            try {cancelDone.await(5, SECONDS);} catch (InterruptedException ignored) {}
+            onSentence.accept("Should not be synthesised.");
+            return "Should not be synthesised.";
+        };
+
+        var sink = latchingTextSink();
+        executor = new TurnExecutor(
+                new DefaultPromptAssembler(null),
+                null, streamGen, ttsService, Map.of(),
+                sink, sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
+
+        executor.executeUserTurn(new UserTurn("hello", null, null, null));
+        assertThat(llmStarted.await(5, SECONDS)).isTrue();
+
+        executor.cancelCurrentTurn();
+        cancelDone.countDown();
+
+        assertThat(turnCompleteLatch.await(5, SECONDS)).isTrue();
+
+        assertThat(sentText).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"turnComplete\"");
+            assertThat(json).contains("\"cancelled\":true");
+        });
+        assertThat(sentBinary).as("no TTS audio after cancel").isEmpty();
+    }
+
+    @Test
+    void cancelDuringPromptAssemblySkipsTtsAndSendsCancelledTurnComplete() throws Exception {
+        var assemblyStarted = new CountDownLatch(1);
+        var cancelDone      = new CountDownLatch(1);
+
+        var blockingAssembler = new DefaultPromptAssembler(null) {
+            @Override
+            public io.casehub.eidos.api.AssembledPrompt assemble(String userMessage,
+                                                                 List<io.casehub.agency.speech.ConversationTurn> history) {
+                assemblyStarted.countDown();
+                try {cancelDone.await(5, SECONDS);} catch (InterruptedException ignored) {}
+                return super.assemble(userMessage, history);
+            }
+        };
+
+        var sink = latchingTextSink();
+        executor = new TurnExecutor(
+                blockingAssembler,
+                prompt -> "LLM response.",
+                null, ttsService, Map.of(),
+                sink, sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
+
+        executor.executeUserTurn(new UserTurn("hello", null, null, null));
+        assertThat(assemblyStarted.await(5, SECONDS)).isTrue();
+
+        executor.cancelCurrentTurn();
+        cancelDone.countDown();
+
+        assertThat(turnCompleteLatch.await(5, SECONDS)).isTrue();
+
+        assertThat(sentText).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"turnComplete\"");
+            assertThat(json).contains("\"cancelled\":true");
+        });
+        assertThat(sentBinary).as("no TTS audio when cancelled before LLM").isEmpty();
+    }
+
+    @Test
+    void concurrentCancelFromAnotherThreadDuringStreaming() throws Exception {
+        var firstSentenceStarted = new CountDownLatch(1);
+        var ttsSynthesisCount    = new AtomicInteger(0);
+
+        SpeechSession.StreamingResponseGenerator streamGen = (prompt, onSentence) -> {
+            onSentence.accept("First sentence.");
+            firstSentenceStarted.countDown();
+            try {Thread.sleep(200);} catch (InterruptedException ignored) {}
+            onSentence.accept("Second sentence.");
+            onSentence.accept("Third sentence.");
+            return "First sentence. Second sentence. Third sentence.";
+        };
+
+        when(ttsService.synthesise(any(), any())).thenAnswer(inv -> {
+            ttsSynthesisCount.incrementAndGet();
+            return new SynthesisResult(new byte[]{1, 2, 3}, "wav", List.of());
+        });
+
+        var sink = latchingTextSink();
+        executor = new TurnExecutor(
+                new DefaultPromptAssembler(null),
+                null, streamGen, ttsService, Map.of(),
+                sink, sentBinary::add,
+                new UtteranceSegmenter(EMPTY_VOCAB), floorState, null, CompiledSpeechPipeline.EMPTY);
+
+        executor.executeUserTurn(new UserTurn("hello", null, null, null));
+        assertThat(firstSentenceStarted.await(5, SECONDS)).isTrue();
+
+        executor.cancelCurrentTurn();
+
+        assertThat(turnCompleteLatch.await(5, SECONDS)).isTrue();
+
+        assertThat(sentText).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"turnComplete\"");
+            assertThat(json).contains("\"cancelled\":true");
+        });
+        int synthCount = ttsSynthesisCount.get();
+        assertThat(synthCount).as("cancel should prevent some TTS calls").isLessThan(3);
+    }
+
+    @Test
     void expiryScalesWithResponseLength() {
         executor = new TurnExecutor(
                 new DefaultPromptAssembler(null),
@@ -368,7 +501,7 @@ class TurnExecutorTest {
         executor.executeUserTurnBlocking(new UserTurn("hello", null, null, null));
 
         long expiresAt = floorState.expiresAt();
-        long elapsed = expiresAt - before;
+        long elapsed   = expiresAt - before;
         // 80 chars × 80ms/char = 6400ms audio + 6400/0.6 ≈ 10667ms + 5000ms buffer ≈ 15667ms
         // Must be significantly more than the old fixed 5000ms
         assertThat(elapsed).as("expiry includes estimated audio duration")
@@ -388,8 +521,8 @@ class TurnExecutorTest {
 
     @Test
     void estimateMarkTimingPreservesNegativeCharOffset() {
-        List<Cue> cues = List.of(new Cue.GestureCue("nod", 0L, -1));
-        var estimated = TurnExecutor.estimateMarkTiming(cues, 40, 4000L);
+        List<Cue> cues      = List.of(new Cue.GestureCue("nod", 0L, -1));
+        var       estimated = TurnExecutor.estimateMarkTiming(cues, 40, 4000L);
         assertThat(estimated).hasSize(1);
         assertThat(((Cue.GestureCue) estimated.get(0)).offsetMs()).isEqualTo(0L);
     }
@@ -401,8 +534,8 @@ class TurnExecutorTest {
 
     @Test
     void estimateMarkTimingHandlesMoodCues() {
-        List<Cue> cues = List.of(new Cue.MoodCue("happy", 0L, 20));
-        var estimated = TurnExecutor.estimateMarkTiming(cues, 40, 4000L);
+        List<Cue> cues      = List.of(new Cue.MoodCue("happy", 0L, 20));
+        var       estimated = TurnExecutor.estimateMarkTiming(cues, 40, 4000L);
         assertThat(((Cue.MoodCue) estimated.get(0)).offsetMs()).isEqualTo(2000L);
     }
 }
