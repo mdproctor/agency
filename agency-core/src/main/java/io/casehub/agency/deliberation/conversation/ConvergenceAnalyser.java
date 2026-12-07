@@ -1,38 +1,53 @@
 package io.casehub.agency.deliberation.conversation;
 
+import io.casehub.platform.api.nlp.JaccardSimilarityFunction;
+import io.casehub.platform.api.nlp.SimilarityFunction;
 import io.casehub.qhorus.api.message.MessageType;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
 
 public final class ConvergenceAnalyser {
 
     private ConvergenceAnalyser() {}
 
+
     public static ConvergenceSignal analyse(ConversationState state,
                                             CommonGroundState commonGround,
                                             ConvergencePolicy policy,
                                             int recentWindow) {
-        ConvergenceContext context = buildContext(state, commonGround, recentWindow);
+        return analyse(state, commonGround, policy, recentWindow, JaccardSimilarityFunction.wordLevel());
+    }
+
+    public static ConvergenceSignal analyse(ConversationState state,
+                                            CommonGroundState commonGround,
+                                            ConvergencePolicy policy,
+                                            int recentWindow,
+                                            SimilarityFunction similarityFunction) {
+        ConvergenceContext context = buildContext(state, commonGround, recentWindow, similarityFunction);
         return policy.evaluate(state, commonGround, context);
     }
 
     static ConvergenceContext buildContext(ConversationState state,
                                            CommonGroundState commonGround,
-                                           int recentWindow) {
+                                           int recentWindow,
+                                           SimilarityFunction similarityFunction) {
         int totalPoints = commonGround.establishedFacts().size()
-                        + commonGround.pendingClaims().size()
-                        + commonGround.disputedPoints().size();
+                          + commonGround.pendingClaims().size()
+                          + commonGround.disputedPoints().size();
 
-        List<ThreadEntry> allEntries = flattenAndSort(state);
-        int recentStart = Math.max(0, allEntries.size() - recentWindow);
-        List<ThreadEntry> recent = allEntries.subList(recentStart, allEntries.size());
+        List<ThreadEntry> allEntries  = flattenAndSort(state);
+        int               recentStart = Math.max(0, allEntries.size() - recentWindow);
+        List<ThreadEntry> recent      = allEntries.subList(recentStart, allEntries.size());
 
-        double recentSimilarity = computeSimilarity(recent);
+        double recentSimilarity   = computeSimilarity(recent, similarityFunction);
         double messageLengthTrend = computeLengthTrend(allEntries, recent);
 
         int maxRound = allEntries.isEmpty() ? 0
-                : allEntries.stream().mapToInt(ThreadEntry::round).max().orElse(0);
-        int lastNewPointRound = lastNewPointRound(state);
+                                            : allEntries.stream().mapToInt(ThreadEntry::round).max().orElse(0);
+        int lastNewPointRound     = lastNewPointRound(state);
         int lastStatusChangeRound = lastStatusChangeRound(state, commonGround);
 
         var recentTypeCounts = new LinkedHashMap<MessageType, Integer>();
@@ -64,14 +79,19 @@ public final class ConvergenceAnalyser {
         return entries;
     }
 
-    private static double computeSimilarity(List<ThreadEntry> recent) {
-        if (recent.size() < 2) { return 0.0; }
+    private static double computeSimilarity(List<ThreadEntry> recent,
+                                            SimilarityFunction similarityFunction) {
+        if (recent.size() < 2) {return 0.0;}
         double sum = 0;
-        int count = 0;
+        int    count = 0;
         for (int i = 1; i < recent.size(); i++) {
-            sum += jaccardSimilarity(
-                    tokenize(recent.get(i - 1).content()),
-                    tokenize(recent.get(i).content()));
+            String a = normaliseForSimilarity(recent.get(i - 1).content());
+            String b = normaliseForSimilarity(recent.get(i).content());
+            if (a.isEmpty() || b.isEmpty()) {
+                count++;
+                continue;
+            }
+            sum += similarityFunction.score(a, b);
             count++;
         }
         return count > 0 ? sum / count : 0.0;
@@ -113,22 +133,9 @@ public final class ConvergenceAnalyser {
         return last;
     }
 
-    static double jaccardSimilarity(Set<String> a, Set<String> b) {
-        if (a.isEmpty() && b.isEmpty()) { return 0.0; }
-        if (a.isEmpty() || b.isEmpty()) { return 0.0; }
-        long intersection = a.stream().filter(b::contains).count();
-        var union = new HashSet<>(a);
-        union.addAll(b);
-        return (double) intersection / union.size();
+    static String normaliseForSimilarity(String text) {
+        if (text == null || text.isBlank()) {return "";}
+        return text.toLowerCase().replaceAll("[^a-z0-9\\s]", "").trim();
     }
 
-    static Set<String> tokenize(String text) {
-        if (text == null || text.isBlank()) { return Set.of(); }
-        var tokens = new HashSet<String>();
-        for (String token : text.split("\\s+")) {
-            String cleaned = token.toLowerCase().replaceAll("[^a-z0-9]", "");
-            if (!cleaned.isEmpty()) { tokens.add(cleaned); }
-        }
-        return tokens;
-    }
 }

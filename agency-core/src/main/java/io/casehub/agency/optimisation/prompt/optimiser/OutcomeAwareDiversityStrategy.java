@@ -2,24 +2,32 @@ package io.casehub.agency.optimisation.prompt.optimiser;
 
 import io.casehub.agency.optimisation.prompt.DiversityStrategy;
 import io.casehub.agency.optimisation.prompt.ExampleCandidate;
+import io.casehub.platform.api.nlp.JaccardSimilarityFunction;
+import io.casehub.platform.api.nlp.SimilarityFunction;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
 
 public class OutcomeAwareDiversityStrategy implements DiversityStrategy {
 
     private final double diversityWeight;
+    private final SimilarityFunction similarityFunction;
+
 
     public OutcomeAwareDiversityStrategy(double diversityWeight) {
-        if (diversityWeight < 0 || diversityWeight > 1)
-            throw new IllegalArgumentException("diversityWeight must be in [0, 1]");
-        this.diversityWeight = diversityWeight;
+        this(diversityWeight, JaccardSimilarityFunction.wordLevel());
     }
+
+    public OutcomeAwareDiversityStrategy(double diversityWeight, SimilarityFunction similarityFunction) {
+        if (diversityWeight < 0 || diversityWeight > 1) {
+            throw new IllegalArgumentException("diversityWeight must be in [0, 1]");
+        }
+        this.diversityWeight    = diversityWeight;
+        this.similarityFunction = similarityFunction;
+    }
+
 
     @Override
     public List<ExampleCandidate> select(List<ExampleCandidate> shortlist, int maxExamples) {
@@ -67,21 +75,11 @@ public class OutcomeAwareDiversityStrategy implements DiversityStrategy {
         return List.copyOf(selected);
     }
 
-    private static double jaccard(ExampleCandidate a, ExampleCandidate b) {
-        Set<String> tokensA = tokenise(a);
-        Set<String> tokensB = tokenise(b);
-        if (tokensA.isEmpty() && tokensB.isEmpty()) return 0.0;
-        var intersection = new HashSet<>(tokensA);
-        intersection.retainAll(tokensB);
-        var union = new HashSet<>(tokensA);
-        union.addAll(tokensB);
-        return (double) intersection.size() / union.size();
+    private double jaccard(ExampleCandidate a, ExampleCandidate b) {
+        String textA = (a.input() + " " + a.output()).trim();
+        String textB = (b.input() + " " + b.output()).trim();
+        if (textA.isEmpty() || textB.isEmpty()) {return 0.0;}
+        return similarityFunction.score(textA, textB);
     }
 
-    private static Set<String> tokenise(ExampleCandidate c) {
-        String text = c.input() + " " + c.output();
-        String trimmed = text.trim();
-        if (trimmed.isEmpty()) return Set.of();
-        return new HashSet<>(List.of(trimmed.split("\\s+")));
-    }
 }

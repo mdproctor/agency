@@ -1,5 +1,7 @@
 package io.casehub.agency.deliberation.conversation;
 
+import io.casehub.platform.api.nlp.JaccardSimilarityFunction;
+import io.casehub.platform.api.nlp.SimilarityFunction;
 import io.casehub.qhorus.api.message.MessageType;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -8,7 +10,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -161,43 +162,45 @@ class ConvergenceAnalyserTest {
     }
 
     @Nested
-    class JaccardSimilarity {
+    class SimilarityNormalisation {
+
+        private final SimilarityFunction jaccard = JaccardSimilarityFunction.wordLevel();
 
         @Test
-        void identicalTokens_returnsOne() {
-            assertThat(ConvergenceAnalyser.jaccardSimilarity(
-                    ConvergenceAnalyser.tokenize("hello world"),
-                    ConvergenceAnalyser.tokenize("hello world")))
-                    .isEqualTo(1.0);
+        void identicalText_returnsOne() {
+            String a = ConvergenceAnalyser.normaliseForSimilarity("hello world");
+            String b = ConvergenceAnalyser.normaliseForSimilarity("hello world");
+            assertThat(jaccard.score(a, b)).isEqualTo(1.0);
         }
 
         @Test
-        void disjointTokens_returnsZero() {
-            assertThat(ConvergenceAnalyser.jaccardSimilarity(
-                    ConvergenceAnalyser.tokenize("hello world"),
-                    ConvergenceAnalyser.tokenize("foo bar")))
-                    .isEqualTo(0.0);
+        void disjointText_returnsZero() {
+            String a = ConvergenceAnalyser.normaliseForSimilarity("hello world");
+            String b = ConvergenceAnalyser.normaliseForSimilarity("foo bar");
+            assertThat(jaccard.score(a, b)).isEqualTo(0.0);
         }
 
         @Test
         void partialOverlap_returnsFraction() {
-            double sim = ConvergenceAnalyser.jaccardSimilarity(
-                    ConvergenceAnalyser.tokenize("hello world foo"),
-                    ConvergenceAnalyser.tokenize("hello world bar"));
-            assertThat(sim).isEqualTo(0.5);
+            String a = ConvergenceAnalyser.normaliseForSimilarity("hello world foo");
+            String b = ConvergenceAnalyser.normaliseForSimilarity("hello world bar");
+            assertThat(jaccard.score(a, b)).isEqualTo(0.5);
         }
 
         @Test
-        void emptyBoth_returnsZero() {
-            assertThat(ConvergenceAnalyser.jaccardSimilarity(Set.of(), Set.of()))
-                    .isEqualTo(0.0);
+        void emptyBoth_returnsOne() {
+            assertThat(jaccard.score("", "")).isEqualTo(1.0);
         }
 
         @Test
-        void oneEmpty_returnsZero() {
-            assertThat(ConvergenceAnalyser.jaccardSimilarity(
-                    ConvergenceAnalyser.tokenize("hello"), Set.of()))
-                    .isEqualTo(0.0);
+        void normalisation_stripsPunctuation() {
+            String normalised = ConvergenceAnalyser.normaliseForSimilarity("Hello, World!");
+            assertThat(normalised).isEqualTo("hello world");
+        }
+
+        @Test
+        void nullInput_returnsEmpty() {
+            assertThat(ConvergenceAnalyser.normaliseForSimilarity(null)).isEmpty();
         }
     }
 }
