@@ -95,6 +95,13 @@
       <scope>provided</scope>
     </dependency>
 
+    <!-- Provided — embedding model SPI for EmbeddingSimilarityFunction -->
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-core</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
     <!-- Provided — trust routing and CBR support -->
     <dependency>
       <groupId>io.casehub</groupId>
