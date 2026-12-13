@@ -176,6 +176,38 @@ class LlmParameterResolverTest {
         assertEquals("that", result.get("target"));
     }
 
+    // --- Theme 3: Implicit context ---
+
+    @Test
+    void level1_transferAfterBalanceCheckInfersSourceAccount() {
+        var provider = scriptedProvider(
+                "{\"amount\": \"500\", \"toAccountId\": \"savings\", \"fromAccountId\": \"checking\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("amount", "500", "toAccountId", "savings");
+        var context = List.of(trace("check-balance", "banking",
+                Map.of("accountId", "checking", "balance", "4230"), "Balance: $4,230"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("500", result.get("amount"));
+        assertEquals("savings", result.get("toAccountId"));
+        assertEquals("checking", result.get("fromAccountId"));
+    }
+
+    @Test
+    void level2_noImplicitContextWhenNamespacesDiffer() {
+        var provider = scriptedProvider("{\"amount\": \"500\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("amount", "500");
+        var context = List.of(trace("unrelated", "shopping",
+                Map.of("accountId", "SHOP-1"), "ok"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("500", result.get("amount"));
+        assertNull(result.get("accountId"));
+    }
+
     // --- Helpers ---
 
     private static ResolutionTrace trace(String action, String namespace,
