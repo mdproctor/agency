@@ -69,6 +69,113 @@ class LlmParameterResolverTest {
         assertEquals(fields, result);
     }
 
+    // --- Theme 1: Arithmetic references ---
+
+    @Test
+    void level1_literalValuesPassThrough() {
+        var provider = scriptedProvider("{\"amount\": \"500\", \"toAccountId\": \"savings\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("amount", "500", "toAccountId", "savings");
+        var context = List.of(trace("prior", "banking", Map.of("balance", "1000"), "ok"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("500", result.get("amount"));
+        assertEquals("savings", result.get("toAccountId"));
+    }
+
+    @Test
+    void level2_halfResolvesFromPriorBalance() {
+        var provider = scriptedProvider("{\"amount\": \"2115\", \"toAccountId\": \"savings\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("amount", "half", "toAccountId", "savings");
+        var context = List.of(trace("check-balance", "banking",
+                Map.of("balance", "4230"), "Balance: $4,230"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("2115", result.get("amount"));
+        assertEquals("savings", result.get("toAccountId"));
+    }
+
+    @Test
+    void level3_doubleAndThirdResolve() {
+        var provider = scriptedProvider("{\"amount\": \"2000\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("amount", "double");
+        var context = List.of(trace("prior", "banking",
+                Map.of("amount", "1000"), "ok"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("2000", result.get("amount"));
+    }
+
+    @Test
+    void level4_arithmeticWithNoContextFallsThrough() {
+        var resolver = new LlmParameterResolver(satisfiedInstance(scriptedProvider("{}")));
+        var fields = Map.of("amount", "half");
+
+        var result = resolver.resolve(fields, List.of());
+
+        assertEquals("half", result.get("amount"));
+    }
+
+    // --- Theme 2: Pronoun references ---
+
+    @Test
+    void level1_sameAccountResolvesFromPriorTrace() {
+        var provider = scriptedProvider("{\"accountId\": \"ACC-123\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("accountId", "the same account");
+        var context = List.of(trace("check-balance", "banking",
+                Map.of("accountId", "ACC-123"), "ok"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("ACC-123", result.get("accountId"));
+    }
+
+    @Test
+    void level2_thatAmountResolvesFromPriorTrace() {
+        var provider = scriptedProvider("{\"amount\": \"500\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("amount", "that amount");
+        var context = List.of(trace("transfer", "banking",
+                Map.of("amount", "500"), "ok"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("500", result.get("amount"));
+    }
+
+    @Test
+    void level3_multiplePriorTracesUseMostRecent() {
+        var provider = scriptedProvider("{\"accountId\": \"ACC-456\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("accountId", "the same account");
+        var context = List.of(
+                trace("old-action", "banking", Map.of("accountId", "ACC-123"), "ok"),
+                trace("recent-action", "banking", Map.of("accountId", "ACC-456"), "ok")
+        );
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("ACC-456", result.get("accountId"));
+    }
+
+    @Test
+    void level4_ambiguousPronounReturnsUnchanged() {
+        var provider = scriptedProvider("{\"target\": \"that\"}");
+        var resolver = new LlmParameterResolver(satisfiedInstance(provider));
+        var fields = Map.of("target", "that");
+        var context = List.of(trace("prior", "banking", Map.of("other", "value"), "ok"));
+
+        var result = resolver.resolve(fields, context);
+
+        assertEquals("that", result.get("target"));
+    }
+
     // --- Helpers ---
 
     private static ResolutionTrace trace(String action, String namespace,
