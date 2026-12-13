@@ -54,6 +54,10 @@ public class EmbeddingSimilarityFunction implements SimilarityFunction {
     }
 
     static double cosineSimilarity(float[] a, float[] b) {
+        if (a.length != b.length) {
+            throw new IllegalArgumentException(
+                    "Vector dimensions must match: " + a.length + " vs " + b.length);
+        }
         double dot = 0.0;
         double normA = 0.0;
         double normB = 0.0;

@@ -95,7 +95,7 @@
       <scope>provided</scope>
     </dependency>
 
-    <!-- Provided — embedding model SPI for EmbeddingSimilarityFunction -->
+    <!-- Provided — LangChain4j types for EmbeddingSimilarityFunction and LlmVariationGenerator -->
     <dependency>
       <groupId>dev.langchain4j</groupId>
       <artifactId>langchain4j-core</artifactId>
