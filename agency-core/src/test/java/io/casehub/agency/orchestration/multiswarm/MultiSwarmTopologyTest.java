@@ -417,4 +417,35 @@ class MultiSwarmTopologyTest {
     void close_does_not_throw() {
         topology.close();
     }
+
+    @Test
+    void configure_backfills_scorers_for_swarms_registered_before_configure() {
+        var earlyRegistry = new TestMultiSwarmRegistry();
+        var earlyTopology = MultiSwarmTopology.builder()
+                                              .registry(earlyRegistry)
+                                              .weightedScoring(0.3, 0.6)
+                                              .consistencyChecker(new DomainConsistencyChecker())
+                                              .build();
+
+        var earlyCaseId = UUID.randomUUID();
+        var swarmId     = UUID.randomUUID();
+        earlyRegistry.register(new SwarmDescriptor(swarmId, earlyCaseId, TopologyType.CENTRALISED,
+                                                   Set.of("analysis"), Set.of("a1"), null));
+
+        var earlyRuntime = (MultiSwarmTopology.MultiSwarmRuntime) earlyTopology.configure(
+                new TopologyContext(earlyCaseId,
+                                    new TopologyDescriptor(TopologyType.MULTI_SWARM, Map.of()),
+                                    io.casehub.agency.orchestration.topology.TestAgentProviders.noOp(),
+                                    new io.casehub.agency.orchestration.loop.DecisionLoopFactory(
+                                            name -> ctx -> "", new io.casehub.agency.summarisation.EventStreamBus<>()),
+                                    io.casehub.platform.agent.budget.AutonomyBudgetPolicy.defaults(),
+                                    io.casehub.agency.orchestration.degradation.DegradationPolicy.defaults()));
+
+        assertThat(earlyRuntime.hasScorer(swarmId))
+                .as("Swarm registered before configure() should still get a scorer")
+                .isTrue();
+
+        earlyTopology.close();
+    }
+
 }

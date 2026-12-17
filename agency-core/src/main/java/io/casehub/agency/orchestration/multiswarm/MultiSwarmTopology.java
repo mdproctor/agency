@@ -90,6 +90,9 @@ public class MultiSwarmTopology implements SwarmAwareTopology, RegistryListener,
     public SwarmAwareRuntime configure(TopologyContext context) {
         var runtime = new MultiSwarmRuntime(this, context);
         activeRuntimes.put(context.caseId(), runtime);
+        for (SwarmDescriptor existing : registry.activeSwarms(context.caseId())) {
+            runtime.onSwarmRegistered(existing.swarmId());
+        }
         return runtime;
     }
 
