@@ -86,175 +86,181 @@ public class SpeechWebSocket {
 
     @OnOpen
     public void onOpen(WebSocketConnection connection) {
-      if (!admit(connection)) {
-          return;
-      }
-      try {
-        String connId = connection.id();
-        LOG.log(System.Logger.Level.INFO, "WebSocket onOpen connId={0}", connId);
-        // Built first: a misconfigured limit must fail the open before cognition is initialised
-        // or a proactive thread is started for a session that will never be registered.
-        var limits = new InputLimits(
-                avatarConfig.allowedLlmModels().orElse(java.util.Set.of()),
-                avatarConfig.minSampleRate(),
-                avatarConfig.maxSampleRate());
-        var vocab = loadVocabulary();
-        var gestureSection = vocab != null ? new GesturePromptSection(vocab) : null;
-        var assembler = new DefaultPromptAssembler(
-                avatarConfig.systemPrompt().orElse(null), gestureSection);
+        if (!admit(connection)) {
+            return;
+        }
+        try {
+            String connId = connection.id();
+            LOG.log(System.Logger.Level.INFO, "WebSocket onOpen connId={0}", connId);
+            // Built first: a misconfigured limit must fail the open before cognition is initialised
+            // or a proactive thread is started for a session that will never be registered.
+            var limits = new InputLimits(
+                    avatarConfig.allowedLlmModels().orElse(java.util.Set.of()),
+                    avatarConfig.minSampleRate(),
+                    avatarConfig.maxSampleRate());
+            var vocab          = loadVocabulary();
+            var gestureSection = vocab != null ? new GesturePromptSection(vocab) : null;
+            var assembler = new DefaultPromptAssembler(
+                    avatarConfig.systemPrompt().orElse(null), gestureSection);
 
-        java.util.function.Function<AssembledPrompt, String> generator    = null;
-        SpeechSession.StreamingResponseGenerator             streamingGen = null;
-        try { if (agentProvider.isResolvable()) {
-            var agent = agentProvider.get();
-            generator = prompt -> {
-                var config = prompt.model() != null
-                             ? io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage(), prompt.model())
-                             : io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage());
-                return agent.invoke(config)
-                            .filter(e -> e instanceof io.casehub.platform.agent.AgentEvent.TextDelta)
-                            .map(e -> ((io.casehub.platform.agent.AgentEvent.TextDelta) e).text())
-                            .collect().asList()
-                            .map(parts -> String.join("", parts))
-                            .await().atMost(java.time.Duration.ofSeconds(60));
-            };
+            java.util.function.Function<AssembledPrompt, String> generator    = null;
+            SpeechSession.StreamingResponseGenerator             streamingGen = null;
+            try {
+                if (agentProvider.isResolvable()) {
+                    var agent = agentProvider.get();
+                    generator = prompt -> {
+                        var config = prompt.model() != null
+                                     ? io.casehub.platform.agent.AgentSessionConfig.of(
+                                prompt.systemPrompt(), prompt.userMessage(), prompt.model())
+                                     : io.casehub.platform.agent.AgentSessionConfig.of(
+                                prompt.systemPrompt(), prompt.userMessage());
+                        return agent.invoke(config)
+                                    .filter(e -> e instanceof io.casehub.platform.agent.AgentEvent.TextDelta)
+                                    .map(e -> ((io.casehub.platform.agent.AgentEvent.TextDelta) e).text())
+                                    .collect().asList()
+                                    .map(parts -> String.join("", parts))
+                                    .await().atMost(java.time.Duration.ofSeconds(60));
+                    };
 
-            streamingGen = (prompt, onSentence) -> {
-                var config = prompt.model() != null
-                             ? io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage(), prompt.model())
-                             : io.casehub.platform.agent.AgentSessionConfig.of(
-                        prompt.systemPrompt(), prompt.userMessage());
-                var buffer   = new StringBuilder();
-                var fullText = new StringBuilder();
+                    streamingGen = (prompt, onSentence) -> {
+                        var config = prompt.model() != null
+                                     ? io.casehub.platform.agent.AgentSessionConfig.of(
+                                prompt.systemPrompt(), prompt.userMessage(), prompt.model())
+                                     : io.casehub.platform.agent.AgentSessionConfig.of(
+                                prompt.systemPrompt(), prompt.userMessage());
+                        var buffer   = new StringBuilder();
+                        var fullText = new StringBuilder();
 
-                agent.invoke(config)
-                     .filter(e -> e instanceof io.casehub.platform.agent.AgentEvent.TextDelta)
-                     .map(e -> ((io.casehub.platform.agent.AgentEvent.TextDelta) e).text())
-                     .onItem().invoke(delta -> {
-                         fullText.append(delta);
-                         buffer.append(delta);
-                         int boundary = findSentenceBoundary(buffer);
-                         while (boundary > 0) {
-                             String sentence = buffer.substring(0, boundary).trim();
-                             buffer.delete(0, boundary);
-                             if (!sentence.isEmpty()) {
-                                 onSentence.accept(sentence);
-                             }
-                             boundary = findSentenceBoundary(buffer);
-                         }
-                     })
-                     .collect().last()
-                     .await().atMost(java.time.Duration.ofSeconds(120));
+                        agent.invoke(config)
+                             .filter(e -> e instanceof io.casehub.platform.agent.AgentEvent.TextDelta)
+                             .map(e -> ((io.casehub.platform.agent.AgentEvent.TextDelta) e).text())
+                             .onItem().invoke(delta -> {
+                                 fullText.append(delta);
+                                 buffer.append(delta);
+                                 int boundary = findSentenceBoundary(buffer);
+                                 while (boundary > 0) {
+                                     String sentence = buffer.substring(0, boundary).trim();
+                                     buffer.delete(0, boundary);
+                                     if (!sentence.isEmpty()) {
+                                         onSentence.accept(sentence);
+                                     }
+                                     boundary = findSentenceBoundary(buffer);
+                                 }
+                             })
+                             .collect().last()
+                             .await().atMost(java.time.Duration.ofSeconds(120));
 
-                if (!buffer.isEmpty()) {
-                    String remaining = buffer.toString().trim();
-                    if (!remaining.isEmpty()) {
-                        onSentence.accept(remaining);
+                        if (!buffer.isEmpty()) {
+                            String remaining = buffer.toString().trim();
+                            if (!remaining.isEmpty()) {
+                                onSentence.accept(remaining);
+                            }
+                        }
+                        return fullText.toString();
+                    };
+                }
+            } catch (Exception e) {
+                System.getLogger("speech-ws").log(System.Logger.Level.WARNING,
+                                                  "LLM provider unavailable — text responses disabled: " + e.getMessage());
+            }
+
+            CorrectionHooks hooks = correctionHooks.isResolvable() ? correctionHooks.get() : null;
+
+            // Wrap the assembler with cognition before constructing the session, so the
+            // subject ID supplier references the single session instance — not a discarded copy.
+            io.casehub.agency.speech.SpeechPromptAssembler effectiveAssembler = assembler;
+            var                                            sessionRef         = new java.util.concurrent.atomic.AtomicReference<SpeechSession>();
+            boolean cognitionAvailable = avatarCognition.isResolvable()
+                                         && avatarConfig.agentId().isPresent()
+                                         && avatarConfig.tenantId().isPresent();
+            io.casehub.agency.speech.AvatarCognition cog      = null;
+            String                                   agentId  = null;
+            String                                   tenantId = null;
+            if (cognitionAvailable) {
+                cog                = avatarCognition.get();
+                agentId            = avatarConfig.agentId().get();
+                tenantId           = avatarConfig.tenantId().get();
+                effectiveAssembler = cog.wrapAssembler(assembler, agentId, tenantId,
+                                                       () -> {
+                                                           var s = sessionRef.get();
+                                                           return s != null ? s.currentSubjectId() : "anonymous";
+                                                       });
+            }
+
+            var session = new SpeechSession(
+                    sttService, ttsService, pipeline,
+                    generator,
+                    streamingGen,
+                    effectiveAssembler,
+                    text -> connection.sendTextAndAwait(text),
+                    data -> connection.sendBinaryAndAwait(data),
+                    ttsRegistry.isResolvable() ? ttsRegistry.get().models() : java.util.Map.of(),
+                    hooks != null ? hooks.onResponse() : null,
+                    hooks != null ? hooks.vocabularyHintSupplier() : null,
+                    vocab);
+            sessionRef.set(session);
+
+            // Register early so onClose can find and release the session if the client
+            // disconnects while the remaining setup is still running.
+            sessions.put(connId, session);
+
+            if (embeddingExtractor.isResolvable() && speakerRegistryInstance.isResolvable()) {
+                session.withSpeakerServices(embeddingExtractor.get(), speakerRegistryInstance.get());
+            }
+
+            if (cognitionAvailable) {
+                session.withAvatarCognition(cog, agentId, tenantId);
+                cog.initialize(agentId, tenantId);
+                startProactiveTick(connId, session, cog, agentId, tenantId,
+                                   avatarConfig.proactiveTickIntervalSeconds(),
+                                   text -> connection.sendTextAndAwait(text));
+            } else if (avatarConfig.attentionEnabled()) {
+                var policy = new SilenceAttentionPolicy(
+                        session.floorState(),
+                        text -> connection.sendTextAndAwait(text),
+                        avatarConfig.attentionSubtleSeconds(),
+                        avatarConfig.attentionStrongSeconds());
+                attentionPolicies.put(connId, policy);
+                policy.start();
+            }
+            session.setMinPlaybackRate(avatarConfig.minPlaybackRate());
+            session.withInputLimits(limits);
+
+            if (endpointDetectionSpec.isResolvable()) {
+                var epSpec = endpointDetectionSpec.get();
+                if (epSpec.enabled()) {
+                    session.withEndpointPolicy(
+                            new io.casehub.agency.speech.ws.SilenceEndpointPolicy(
+                                    epSpec.silenceThresholdMs() != null ? epSpec.silenceThresholdMs() : 500,
+                                    epSpec.minSpeechMs() != null ? epSpec.minSpeechMs() : 300));
+                }
+            }
+            if (interruptSpec.isResolvable()) {
+                var irSpec = interruptSpec.get();
+                if (irSpec.enabled() && !irSpec.cannedResponses().isEmpty()) {
+                    if (irSpec.preSynthesise()) {
+                        var preSynth = irSpec.cannedResponses().stream()
+                                             .map(text -> ttsService.synthesise(text,
+                                                                                new io.casehub.connectors.voice.model.SynthesisOptions(null, null, "wav", false))
+                                                                    .audioData())
+                                             .toList();
+                        session.withCannedResponses(preSynth);
                     }
                 }
-                return fullText.toString();
-            };
-        } } catch (Exception e) {
-            System.getLogger("speech-ws").log(System.Logger.Level.WARNING,
-                    "LLM provider unavailable — text responses disabled: " + e.getMessage());
-        }
-
-        CorrectionHooks hooks = correctionHooks.isResolvable() ? correctionHooks.get() : null;
-
-        // Wrap the assembler with cognition before constructing the session, so the
-        // subject ID supplier references the single session instance — not a discarded copy.
-        io.casehub.agency.speech.SpeechPromptAssembler effectiveAssembler = assembler;
-        var sessionRef = new java.util.concurrent.atomic.AtomicReference<SpeechSession>();
-        boolean cognitionAvailable = avatarCognition.isResolvable()
-                && avatarConfig.agentId().isPresent()
-                && avatarConfig.tenantId().isPresent();
-        io.casehub.agency.speech.AvatarCognition cog = null;
-        String agentId = null;
-        String tenantId = null;
-        if (cognitionAvailable) {
-            cog = avatarCognition.get();
-            agentId = avatarConfig.agentId().get();
-            tenantId = avatarConfig.tenantId().get();
-            effectiveAssembler = cog.wrapAssembler(assembler, agentId, tenantId,
-                    () -> { var s = sessionRef.get(); return s != null ? s.currentSubjectId() : "anonymous"; });
-        }
-
-        var session = new SpeechSession(
-                sttService, ttsService, pipeline,
-                generator,
-                streamingGen,
-                effectiveAssembler,
-                text -> connection.sendTextAndAwait(text),
-                data -> connection.sendBinaryAndAwait(data),
-                ttsRegistry.isResolvable() ? ttsRegistry.get().models() : java.util.Map.of(),
-                hooks != null ? hooks.onResponse() : null,
-                hooks != null ? hooks.vocabularyHintSupplier() : null,
-                vocab);
-        sessionRef.set(session);
-
-        if (embeddingExtractor.isResolvable() && speakerRegistryInstance.isResolvable()) {
-            session.withSpeakerServices(embeddingExtractor.get(), speakerRegistryInstance.get());
-        }
-
-        if (cognitionAvailable) {
-            session.withAvatarCognition(cog, agentId, tenantId);
-            cog.initialize(agentId, tenantId);
-            startProactiveTick(connId, session, cog, agentId, tenantId,
-                               avatarConfig.proactiveTickIntervalSeconds(),
-                               text -> connection.sendTextAndAwait(text));
-        } else if (avatarConfig.attentionEnabled()) {
-            var policy = new SilenceAttentionPolicy(
-                    session.floorState(),
-                    text -> connection.sendTextAndAwait(text),
-                    avatarConfig.attentionSubtleSeconds(),
-                    avatarConfig.attentionStrongSeconds());
-            attentionPolicies.put(connId, policy);
-            policy.start();
-        }
-        session.setMinPlaybackRate(avatarConfig.minPlaybackRate());
-        session.withInputLimits(limits);
-
-        if (endpointDetectionSpec.isResolvable()) {
-            var epSpec = endpointDetectionSpec.get();
-            if (epSpec.enabled()) {
-                session.withEndpointPolicy(
-                        new io.casehub.agency.speech.ws.SilenceEndpointPolicy(
-                                epSpec.silenceThresholdMs() != null ? epSpec.silenceThresholdMs() : 500,
-                                epSpec.minSpeechMs() != null ? epSpec.minSpeechMs() : 300));
             }
-        }
-        if (interruptSpec.isResolvable()) {
-            var irSpec = interruptSpec.get();
-            if (irSpec.enabled() && !irSpec.cannedResponses().isEmpty()) {
-                if (irSpec.preSynthesise()) {
-                    var preSynth = irSpec.cannedResponses().stream()
-                            .map(text -> ttsService.synthesise(text,
-                                    new io.casehub.connectors.voice.model.SynthesisOptions(null, null, "wav", false))
-                                    .audioData())
-                            .toList();
-                    session.withCannedResponses(preSynth);
-                }
-            }
-        }
 
-        sessions.put(connId, session);
-        LOG.log(System.Logger.Level.INFO, "WebSocket session initialized connId={0}", connId);
-      } catch (Exception e) {
-        // Without a session every later frame would be dropped in silence, so the socket must
-        // not stay open. The cause is logged here and not sent: it can name configuration.
-        LOG.log(System.Logger.Level.ERROR, "WebSocket onOpen failed: " + e.getMessage(), e);
-        releaseConnectionState(connection.id());
-        try {
-            connection.sendTextAndAwait(MessageCodec.encode(
-                    new AvatarMessage.Error("The avatar session could not be started")));
-        } catch (Exception sendFailure) {
-            LOG.log(System.Logger.Level.DEBUG, "Could not report the failed open to the client", sendFailure);
+            LOG.log(System.Logger.Level.INFO, "WebSocket session initialized connId={0}", connId);
+        } catch (Exception e) {
+            LOG.log(System.Logger.Level.ERROR, "WebSocket onOpen failed: " + e.getMessage(), e);
+            releaseConnectionState(connection.id());
+            try {
+                connection.sendTextAndAwait(MessageCodec.encode(
+                        new AvatarMessage.Error("The avatar session could not be started")));
+            } catch (Exception sendFailure) {
+                LOG.log(System.Logger.Level.DEBUG, "Could not report the failed open to the client", sendFailure);
+            }
+            close(connection, INTERNAL_ERROR, "Session could not be started");
         }
-        close(connection, INTERNAL_ERROR, "Session could not be started");
-      }
     }
 
     /**

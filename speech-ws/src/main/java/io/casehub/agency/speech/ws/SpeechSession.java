@@ -299,7 +299,8 @@ public class SpeechSession {
 
             recordCognitionInteraction(cleanText);
         } catch (Exception e) {
-            send(new AvatarMessage.Error(e.getMessage()));
+            LOG.log(System.Logger.Level.ERROR, "handleStop failed", e);
+            send(new AvatarMessage.Error("An error occurred processing your request"));
         }
     }
 
@@ -322,7 +323,8 @@ public class SpeechSession {
 
             recordCognitionInteraction(cleanText);
         } catch (Exception e) {
-            send(new AvatarMessage.Error(e.getMessage()));
+            LOG.log(System.Logger.Level.ERROR, "handleText failed", e);
+            send(new AvatarMessage.Error("An error occurred processing your request"));
         }
     }
 
@@ -358,15 +360,18 @@ public class SpeechSession {
     }
 
     public void handleSpeakerIdentify(String name) {
-        // The name goes into a registry every connection shares and into the system prompt.
         if (rejected(inputLimits.rejectSpeakerName(name))) {
+            return;
+        }
+        if (speakerRegistry != null && speakerRegistry.registeredSpeakers().contains(name)) {
+            send(new AvatarMessage.Error("Speaker name already registered"));
             return;
         }
         if (pendingEmbedding != null && speakerRegistry != null) {
             speakerRegistry.register(name, pendingEmbedding);
             identifiedSpeaker = name;
             send(new AvatarMessage.SpeakerIdentified(name, 1.0));
-            pendingEmbedding = null;
+            pendingEmbedding  = null;
             enrollmentPending = false;
         } else if (explicitEnrollmentName == null) {
             explicitEnrollmentName = name;
@@ -381,16 +386,21 @@ public class SpeechSession {
         }
         try {
             float[] audioForEmbedding = java.util.Arrays.copyOf(ringBuffer, ringBufferPos);
-            var embedding = embeddingExtractor.extract(audioForEmbedding, 16000);
+            var     embedding         = embeddingExtractor.extract(audioForEmbedding, 16000);
 
             if (explicitEnrollmentName != null) {
-                speakerRegistry.register(explicitEnrollmentName, embedding);
-                send(new AvatarMessage.SpeakerIdentified(explicitEnrollmentName, 1.0));
-                String name = explicitEnrollmentName;
-                explicitEnrollmentName = null;
-                identifiedSpeaker = name;
-                ringBufferPos = 0;
-                return name;
+                if (speakerRegistry.registeredSpeakers().contains(explicitEnrollmentName)) {
+                    send(new AvatarMessage.Error("Speaker name already registered"));
+                    explicitEnrollmentName = null;
+                } else {
+                    speakerRegistry.register(explicitEnrollmentName, embedding);
+                    send(new AvatarMessage.SpeakerIdentified(explicitEnrollmentName, 1.0));
+                    String name = explicitEnrollmentName;
+                    explicitEnrollmentName = null;
+                    identifiedSpeaker      = name;
+                    ringBufferPos          = 0;
+                    return name;
+                }
             }
 
             var match = speakerRegistry.identify(embedding, 0.7);

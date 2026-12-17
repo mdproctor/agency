@@ -171,6 +171,58 @@ class SpeechSessionTest {
     }
 
     @Test
+    void handleStopErrorDoesNotExposeExceptionMessage() {
+        when(recognitionStream.finalResult()).thenThrow(
+                new RuntimeException("JDBC connection pool exhausted at jdbc:postgresql://internal-db:5432/speech"));
+
+        session.handleStart(new AvatarMessage.Start(16000));
+        session.handleStop();
+
+        awaitError();
+        assertThat(sentTextMessages).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"error\"");
+            assertThat(json).doesNotContain("JDBC");
+            assertThat(json).doesNotContain("postgresql");
+            assertThat(json).doesNotContain("internal-db");
+        });
+        session.close();
+    }
+
+    @Test
+    void handleTextErrorDoesNotExposeExceptionMessage() {
+        var failingSession = new SpeechSession(
+                sttService, ttsService,
+                new CompiledSpeechPipeline(
+                        FilterChain.of(new TextFilter() {
+                            @Override
+                            public String apply(String text) {throw new RuntimeException("NullPointerException in io.casehub.internal.SecretService.decrypt");}
+
+                            @Override
+                            public String name()             {return "boom";}
+
+                            @Override
+                            public int destructiveness()     {return 0;}
+                        }),
+                        FilterChain.EMPTY, FilterChain.EMPTY),
+                null,
+                new DefaultPromptAssembler(null),
+                sentTextMessages::add,
+                sentBinaryMessages::add);
+
+        failingSession.handleText("hello");
+
+        awaitError();
+        assertThat(sentTextMessages).anySatisfy(json -> {
+            assertThat(json).contains("\"type\":\"error\"");
+            assertThat(json).doesNotContain("NullPointerException");
+            assertThat(json).doesNotContain("SecretService");
+            assertThat(json).doesNotContain("decrypt");
+        });
+        failingSession.close();
+    }
+
+
+    @Test
     void stopAppliesCleanupPipeline() {
         when(recognitionStream.finalResult()).thenReturn(
                 new TranscriptionResult("um hello world", "en", 0.9));

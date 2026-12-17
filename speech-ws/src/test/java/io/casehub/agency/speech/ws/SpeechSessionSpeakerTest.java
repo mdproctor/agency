@@ -2,23 +2,22 @@ package io.casehub.agency.speech.ws;
 
 import io.casehub.agency.agentic.yaml.compiler.CompiledSpeechPipeline;
 import io.casehub.agency.agentic.yaml.compiler.FilterChain;
+import io.casehub.agency.speech.ws.protocol.AvatarMessage;
+import io.casehub.connectors.voice.model.SpeakerEmbedding;
+import io.casehub.connectors.voice.model.SpeakerMatch;
+import io.casehub.connectors.voice.model.TranscriptionResult;
 import io.casehub.connectors.voice.spi.CleanupConfig;
 import io.casehub.connectors.voice.spi.RecognitionStream;
-import io.casehub.connectors.voice.model.SpeakerEmbedding;
 import io.casehub.connectors.voice.spi.SpeakerEmbeddingExtractor;
-import io.casehub.connectors.voice.model.SpeakerMatch;
 import io.casehub.connectors.voice.spi.SpeakerRegistry;
 import io.casehub.connectors.voice.spi.StreamingSpeechToText;
 import io.casehub.connectors.voice.spi.TextToSpeech;
-import io.casehub.connectors.voice.model.TranscriptionResult;
-import io.casehub.agency.speech.ws.protocol.AvatarMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -127,6 +126,27 @@ class SpeechSessionSpeakerTest {
             assertThat(json).contains("\"name\":\"Mark\"");
         });
     }
+
+    @Test
+    void enrollOverExistingSpeakerNameIsRejected() {
+        var embedding = new SpeakerEmbedding(new float[]{1, 0, 0}, 3);
+        when(extractor.extract(any(), anyInt())).thenReturn(embedding);
+        when(registry.identify(any(), anyDouble())).thenReturn(Optional.empty());
+        when(registry.registeredSpeakers()).thenReturn(List.of("Mark"));
+        when(recognitionStream.finalResult())
+                .thenReturn(new TranscriptionResult("hello", "en", 0.9));
+
+        session.handleStart(new AvatarMessage.Start(16000));
+        session.handleAudio(new float[16000 * 2]);
+        session.handleStop();
+
+        session.handleSpeakerIdentify("Mark");
+
+        verify(registry, never()).register(eq("Mark"), any());
+        assertThat(sentMessages).anySatisfy(json ->
+                                                    assertThat(json).contains("\"type\":\"error\""));
+    }
+
 
     @Test
     void skipsSpeakerIdForShortAudio() {
