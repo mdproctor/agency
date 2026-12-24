@@ -18,10 +18,10 @@ package io.casehub.engine.agentic;
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.agency.orchestration.termination.TerminationDecision;
-import io.casehub.engine.plan.execution.PatternExecutionCheckpoint;
+import io.casehub.engine.planning.execution.PatternExecutionCheckpoint;
 import org.junit.jupiter.api.Test;
 
-import io.casehub.engine.plan.execution.AgentResultRecord;
+import io.casehub.engine.planning.execution.AgentResultRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

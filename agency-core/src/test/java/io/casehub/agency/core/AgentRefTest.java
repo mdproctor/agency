@@ -1,6 +1,6 @@
 package io.casehub.agency.core;
 
-import io.casehub.api.model.ExecutorRef;
+import io.casehub.api.model.coordination.ExecutorRef;
 import io.casehub.agency.orchestration.execution.ExecutionModel;
 import io.casehub.agency.communication.dispatch.ChannelAgentHandler;
 import io.casehub.work.api.WorkItemCreateRequest;

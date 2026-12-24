@@ -20,8 +20,8 @@ import io.casehub.api.model.event.CaseHubEventType;
 import io.casehub.api.model.event.EventStreamType;
 import io.casehub.engine.common.internal.history.EventLog;
 import io.casehub.engine.common.spi.EventLogRepository;
-import io.casehub.engine.plan.execution.AgentResultRecord;
-import io.casehub.engine.plan.execution.PatternExecutionCheckpoint;
+import io.casehub.engine.planning.execution.AgentResultRecord;
+import io.casehub.engine.planning.execution.PatternExecutionCheckpoint;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

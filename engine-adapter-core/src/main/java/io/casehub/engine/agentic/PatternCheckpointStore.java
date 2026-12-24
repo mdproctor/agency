@@ -19,7 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.api.model.event.CaseHubEventType;
 import io.casehub.engine.common.internal.history.EventLog;
 import io.casehub.engine.common.spi.EventLogRepository;
-import io.casehub.engine.plan.execution.PatternExecutionCheckpoint;
+import io.casehub.engine.planning.execution.PatternExecutionCheckpoint;
 
 import java.time.Instant;
 import java.util.Optional;

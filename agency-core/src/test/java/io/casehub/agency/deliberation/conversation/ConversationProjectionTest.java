@@ -1,7 +1,7 @@
 package io.casehub.agency.deliberation.conversation;
 
 import io.casehub.agency.communication.dispatch.ChannelMessageMeta;
-import io.casehub.api.model.TaskStatus;
+import io.casehub.api.model.coordination.TaskStatus;
 import io.casehub.qhorus.api.message.MessageView;
 import org.junit.jupiter.api.Test;
 

@@ -13,7 +13,7 @@ import io.casehub.api.spi.WorkerStatusListener;
 import io.casehub.api.spi.recovery.ErrorClassifier;
 import io.casehub.api.spi.routing.AgentRoutingStrategy;
 import io.casehub.api.spi.routing.RoutingResult;
-import io.casehub.api.spi.routing.WorkloadDataProvider;
+import io.casehub.api.engine.routing.WorkloadDataProvider;
 import io.casehub.eidos.api.AgentRegistry;
 import io.casehub.eidos.api.CapabilityHealth;
 import io.casehub.eidos.api.VocabularyRegistry;

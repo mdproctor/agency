@@ -84,7 +84,7 @@ public class PatternWorkerFunctionHandler implements WorkerFunctionHandler {
 
     var invoker = new EngineAgentInvoker<>(runtime);
 
-    io.casehub.engine.plan.execution.PatternExecutionCheckpoint checkpoint = null;
+    io.casehub.engine.planning.execution.PatternExecutionCheckpoint checkpoint = null;
     if (patternFn.checkpointingEnabled() && metadata.tenancyId() != null) {
       checkpoint =
               checkpointStore

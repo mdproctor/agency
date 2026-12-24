@@ -21,7 +21,7 @@ import io.casehub.agency.orchestration.execution.ExecutionModel;
 import io.casehub.agency.orchestration.execution.ExecutionResult;
 import io.casehub.agency.orchestration.execution.ExecutionState;
 import io.casehub.agency.orchestration.execution.OrchestratedDriver;
-import io.casehub.engine.plan.execution.PatternExecutionCheckpoint;
+import io.casehub.engine.planning.execution.PatternExecutionCheckpoint;
 
 import java.time.Duration;
 import java.time.Instant;

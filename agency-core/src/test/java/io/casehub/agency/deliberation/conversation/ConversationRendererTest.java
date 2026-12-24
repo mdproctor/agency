@@ -1,6 +1,6 @@
 package io.casehub.agency.deliberation.conversation;
 
-import io.casehub.api.model.TaskStatus;
+import io.casehub.api.model.coordination.TaskStatus;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;

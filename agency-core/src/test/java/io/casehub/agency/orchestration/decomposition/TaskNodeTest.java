@@ -1,7 +1,7 @@
 package io.casehub.agency.orchestration.decomposition;
 
-import io.casehub.api.model.TaskDescriptor;
-import io.casehub.api.model.TaskStatus;
+import io.casehub.api.model.coordination.TaskDescriptor;
+import io.casehub.api.model.coordination.TaskStatus;
 import io.casehub.agency.core.AgentRef;
 import io.casehub.agency.core.AgentResult;
 import io.casehub.engine.plan.DecompositionMethod;
