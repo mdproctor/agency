@@ -29,3 +29,4 @@ casehub-blocks-parent.iml
 
 # IntelliJ IDE
 *.iml
+.plan
